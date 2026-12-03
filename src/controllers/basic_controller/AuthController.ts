@@ -132,7 +132,7 @@ class AuthController {
         success: "Успешная регистрация!",
         referer: "/play",
       });
-    } catch (err) {
+    } catch (err: any) {
       console.error("Ошибка:", err);
       return res
         .status(500)
@@ -146,15 +146,15 @@ class AuthController {
     next: NextFunction,
   ) => {
     try {
-      // res.set('Cache-Control', 'no-store');
-      // res.set('Pragma', 'no-cache');
-      // res.set('Expires', '0');
+      res.set('Cache-Control', 'no-store');
+      res.set('Pragma', 'no-cache');
+      res.set('Expires', '0');
       if (req.cookies["refresh_token"]) {
         res.status(403).json({ error: "auth error" });
       } else {
         res.status(200).json({ success: "auth connect" });
       }
-    } catch (err) {
+    } catch (err: any) {
       console.error("Ошибка:", err);
       return res.status(500).json({ error: err.message });
     }
@@ -256,7 +256,7 @@ class AuthController {
         .status(200)
         .json({ success: "Успешная авторизация!", referer: "/play" });
       // return res.json({ token: accessToken, refreshToken });
-    } catch (err) {
+    } catch (err: any) {
       console.error("Ошибка:", err);
       return res.status(500).json({ error: err.message });
     }
@@ -379,7 +379,7 @@ class AuthController {
       }
 
       return res.status(200).json({ success: "Пароль успешно изменён!" });
-    } catch (err) {
+    } catch (err: any) {
       console.error("Ошибка:", err);
       return res.status(500).json({ error: err.message });
     }
@@ -409,7 +409,7 @@ class AuthController {
 
       initLogger("info", `Пользователь ${user.name} вышел из аккаунта`);
       return res.status(200).json({ success: "Вы вышли из системы" });
-    } catch (err) {
+    } catch (err: any) {
       console.error("Ошибка:", err);
       return res.status(500).json({ error: err.message });
     }
@@ -443,7 +443,7 @@ class AuthController {
       return res
         .status(200)
         .json({ success: "Успешный выход со всех аккаунтов!" });
-    } catch (err) {
+    } catch (err: any) {
       console.error("Ошибка:", err);
       return res.status(500).json({ error: err.message });
     }
