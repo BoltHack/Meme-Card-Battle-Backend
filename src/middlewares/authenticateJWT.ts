@@ -30,8 +30,24 @@ const verifyToken = <T>(token: string, secretKey: string): Promise<T> => {
 };
 
 const clearAuthCookies = (res: Response) => {
-  res.clearCookie("access_token");
-  res.clearCookie("refresh_token");
+  const cookieNames = ["access_token", "refresh_token"];
+  const possiblePaths = ["/", "/auth", "/api", "/play"];
+
+  const cookieFlags = [
+    { httpOnly: true, secure: true, sameSite: "none" as const },
+    { httpOnly: true, secure: false, sameSite: "lax" as const },
+  ];
+
+  for (const name of cookieNames) {
+    for (const path of possiblePaths) {
+      for (const flag of cookieFlags) {
+        res.clearCookie(name, {
+          path,
+          ...flag,
+        });
+      }
+    }
+  }
 };
 
 const authenticateJWT = async (
