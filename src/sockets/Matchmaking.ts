@@ -100,8 +100,13 @@ async function gameFoundTimer(
   let isGameFound = false;
   let isSearchCanceled = false;
 
-  for (let i = 0; i <= 800; i++) {
+  let waitingTime = 0;
+
+  await delay(6000);
+
+  for (let i = 0; i <= 100; i++) {
     console.log("Поиск битвы...", i);
+    waitingTime = i;
 
     const current_user_info = await UsersModel.findById(player_id);
     if (!current_user_info || current_user_info.gameInfo !== "Search") {
@@ -185,10 +190,12 @@ async function gameFoundTimer(
     }
     await delay(5000);
   }
-  if (!isGameFound && !isSearchCanceled) {
+  if (!isGameFound && !isSearchCanceled && waitingTime > 0) {
     console.log("В результате поиска никого не было найдено.");
+
     user_info.gameInfo = "Default";
     await user_info.save();
+
     // await UsersModel.updateOne(
     //   { _id: player_id },
     //   { $set: { gameInfo: "Default" } },
