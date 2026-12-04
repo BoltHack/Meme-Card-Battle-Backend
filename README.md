@@ -43,7 +43,7 @@ Meme-Card-Battle/
 
 1. **Клонируйте репозиторий:**
    ```bash
-   git clone https://github.com
+   git clone https://github.com/BoltHack/Meme-Card-Battle-Backend
    cd Meme-Card-Battle-Backend
    ```
 
