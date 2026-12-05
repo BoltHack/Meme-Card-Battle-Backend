@@ -1,7 +1,4 @@
-# Logs
-/logs/*
-!/logs/.gitkeep
-
+# Node_modules
 node_modules
 dist
 dist-ssr
@@ -27,6 +24,12 @@ dist-ssr
 /download/*
 !/download/.gitkeep
 
+# Logs
+/logs/*
+!/logs/.gitkeep
+
 # Public
 /public/*
-!/public/.gitkeep
+!/public/uploads/
+/public/uploads/*
+!/public/uploads/.gitkeep
