@@ -55,6 +55,26 @@ interface CustomRequest extends Request {
 }
 
 class AuthController {
+  static SignInView = (
+    req: CustomRequest,
+    res: Response,
+    next: NextFunction,
+  ) => {
+    try {
+      res.set("Cache-Control", "no-store");
+      res.set("Pragma", "no-cache");
+      res.set("Expires", "0");
+      if (req.cookies["refresh_token"]) {
+        res.status(403).json({ error: "auth error" });
+      } else {
+        res.status(200).json({ success: "auth connect" });
+      }
+    } catch (err: any) {
+      console.error("Ошибка:", err);
+      return res.status(500).json({ error: err.message });
+    }
+  };
+
   static registerNewUser = async (
     req: CustomRequest,
     res: Response,
@@ -63,12 +83,39 @@ class AuthController {
     try {
       const { name, email, password } = req.body;
 
+      if (
+        typeof name !== "string" ||
+        typeof email !== "string" ||
+        typeof password !== "string"
+      ) {
+        return res.status(400).json({ error: "Некорректный формат данных." });
+      }
+
+      const cleanName = name.trim();
+      const normalizedName = cleanName.toLowerCase();
+      const normalizedEmail = email.trim().toLowerCase();
+
+      const [existingUser, existingUsername] = await Promise.all([
+        UsersModel.findOne({ email: normalizedEmail }),
+        UsersModel.findOne({ requestName: normalizedName }),
+      ]);
+
+      if (existingUser) {
+        return res
+          .status(400)
+          .json({ error: "Этот адрес электронной почты уже зарегистрирован." });
+      }
+
+      if (existingUsername) {
+        return res.status(400).json({ error: "Никнейм уже занят." });
+      }
+
       const hashPassword = await bcrypt.hash(password, 8);
 
-      const newUser: UserData = new UsersModel({
-        name,
-        requestName: name.toLowerCase(),
-        email: email.toLowerCase(),
+      const newUser = new UsersModel({
+        name: cleanName,
+        requestName: normalizedName,
+        email: normalizedEmail,
         password: hashPassword,
       });
 
@@ -105,10 +152,6 @@ class AuthController {
       res.cookie("access_token", accessToken, {
         httpOnly: true,
         path: "/",
-        // secure: true,
-        // sameSite: "none",
-        // secure: isProd,
-        // sameSite: isProd ? "strict" : "lax",
         secure: isProd,
         sameSite: isProd ? ("none" as const) : ("lax" as const),
         maxAge: parseMaxAge("15m"),
@@ -117,10 +160,6 @@ class AuthController {
       res.cookie("refresh_token", refreshToken, {
         httpOnly: true,
         path: "/",
-        // secure: true,
-        // sameSite: "none",
-        // secure: isProd,
-        // sameSite: isProd ? "strict" : "lax",
         secure: isProd,
         sameSite: isProd ? ("none" as const) : ("lax" as const),
         maxAge: parseMaxAge("10d"),
@@ -133,30 +172,13 @@ class AuthController {
         referer: "/play",
       });
     } catch (err: any) {
-      console.error("Ошибка:", err);
-      return res
-        .status(500)
-        .json({ error: err.message || "Внутренняя ошибка сервера" });
-    }
-  };
-
-  static SignInView = (
-    req: CustomRequest,
-    res: Response,
-    next: NextFunction,
-  ) => {
-    try {
-      res.set('Cache-Control', 'no-store');
-      res.set('Pragma', 'no-cache');
-      res.set('Expires', '0');
-      if (req.cookies["refresh_token"]) {
-        res.status(403).json({ error: "auth error" });
-      } else {
-        res.status(200).json({ success: "auth connect" });
+      if (err.code === 11000) {
+        return res
+          .status(400)
+          .json({ error: "Пользователь с такими данными уже существует." });
       }
-    } catch (err: any) {
-      console.error("Ошибка:", err);
-      return res.status(500).json({ error: err.message });
+      console.error("Ошибка регистрации:", err);
+      return res.status(500).json({ error: "Внутренняя ошибка сервера." });
     }
   };
 
@@ -167,33 +189,23 @@ class AuthController {
   ) => {
     try {
       const { email, password } = req.body;
-      // const {ip} = req.params;
+
+      if (typeof email !== "string" || typeof password !== "string") {
+        return res.status(400).json({ error: "Некорректный формат данных." });
+      }
+
       const user = (await UsersModel.findOne({ email })) as UserData;
 
-      if (!user) return;
+      if (!user) {
+        return res.status(404).json({ error: "Неверный адрес или пароль." });
+      }
 
       const isProd = process.env.NODE_ENV === "production";
-
-      let locale = req.cookies["locale"] || "ru";
-
-      if (!req.cookies["locale"]) {
-        res.cookie("locale", locale, {
-          httpOnly: true,
-          path: "/",
-          secure: isProd,
-          sameSite: isProd ? ("none" as const) : ("lax" as const),
-          maxAge: 10 * 365 * 24 * 60 * 60 * 1000,
-        });
-      }
-
-      if (!user) {
-        return res.status(401).json({ error: "Неверный адрес или пароль." });
-      }
 
       const pass = await bcrypt.compare(password, user.password);
 
       if (!pass) {
-        return res.status(401).json({ error: "Неверный адрес или пароль." });
+        return res.status(404).json({ error: "Неверный адрес или пароль." });
       }
 
       const accessToken = jwt.sign(
@@ -223,16 +235,11 @@ class AuthController {
       console.log("auth hash", hash);
       user.refreshTokenHash = hash;
 
-      // user.ip = ip;
       (await user.save()) as UserData;
 
       res.cookie("access_token", accessToken, {
         httpOnly: true,
         path: "/",
-        // secure: true,
-        // sameSite: "none",
-        // secure: isProd,
-        // sameSite: isProd ? "strict" : "lax",
         secure: isProd,
         sameSite: isProd ? ("none" as const) : ("lax" as const),
         maxAge: parseMaxAge("15m"),
@@ -241,10 +248,6 @@ class AuthController {
       res.cookie("refresh_token", refreshToken, {
         httpOnly: true,
         path: "/",
-        // secure: true,
-        // sameSite: "none",
-        // secure: isProd,
-        // sameSite: isProd ? "strict" : "lax",
         secure: isProd,
         sameSite: isProd ? ("none" as const) : ("lax" as const),
         maxAge: parseMaxAge("10d"),
@@ -255,10 +258,9 @@ class AuthController {
       return res
         .status(200)
         .json({ success: "Успешная авторизация!", referer: "/play" });
-      // return res.json({ token: accessToken, refreshToken });
     } catch (err: any) {
       console.error("Ошибка:", err);
-      return res.status(500).json({ error: err.message });
+      return res.status(500).json({ error: "Внутренняя ошибка сервера." });
     }
   };
 
@@ -269,6 +271,14 @@ class AuthController {
   ) => {
     try {
       const { old_password, new_password, confirm_password } = req.body;
+
+      if (
+        typeof old_password !== "string" ||
+        typeof new_password !== "string" ||
+        typeof confirm_password !== "string"
+      ) {
+        return res.status(400).json({ error: "Некорректный формат данных." });
+      }
 
       const user = req.user as any;
       const userInfo = await UsersModel.findById(user.id);
@@ -283,20 +293,8 @@ class AuthController {
           .json({ error: "Пожалуйста, заполните все поля ввода." });
       }
 
-      const pass = await bcrypt.compare(old_password, userInfo.password);
-
-      if (!pass) {
-        return res.status(401).json({ error: "Неверный старый пароль." });
-      }
-
-      if (!new_password || !confirm_password) {
-        return res
-          .status(401)
-          .json({ error: "Пароль и подтверджение пароля обязательны." });
-      }
-
       if (new_password !== confirm_password) {
-        return res.status(401).json({ error: "Пароли не совпадают." });
+        return res.status(400).json({ error: "Пароли не совпадают." });
       }
 
       if (
@@ -305,20 +303,27 @@ class AuthController {
         confirm_password.length < 6 ||
         confirm_password.length > 50
       ) {
-        return res.status(401).json({
+        return res.status(400).json({
           error:
             "Пароль должен содержать минимум 6 символов и максимум 50 символов.",
         });
       }
 
-      userInfo.tokenVersion = (userInfo.tokenVersion || 0) + 1;
+      const pass = await bcrypt.compare(old_password, userInfo.password);
+
+      if (!pass) {
+        return res.status(400).json({ error: "Неверный старый пароль." });
+      }
+
+      const nextTokenVersion = (userInfo.tokenVersion || 0) + 1;
+      const hashedPassword = await bcrypt.hash(new_password, 10);
 
       const accessToken = jwt.sign(
         {
           id: userInfo._id,
           name: userInfo.name,
           role: userInfo.role,
-          tokenVersion: userInfo.tokenVersion,
+          tokenVersion: nextTokenVersion,
         },
         ACCESS_TOKEN_SECRET,
         { expiresIn: "15m" },
@@ -327,7 +332,7 @@ class AuthController {
       const refreshToken = jwt.sign(
         {
           id: userInfo._id,
-          tokenVersion: userInfo.tokenVersion,
+          tokenVersion: nextTokenVersion,
         },
         REFRESH_TOKEN_SECRET,
         { expiresIn: "10d" },
@@ -337,16 +342,28 @@ class AuthController {
         .createHash("sha256")
         .update(refreshToken)
         .digest("hex");
-      console.log("auth hash", hash);
-      userInfo.refreshTokenHash = hash;
+
+      const updatePassword = await UsersModel.findByIdAndUpdate(
+        { _id: userInfo._id },
+        {
+          $set: {
+            password: hashedPassword,
+            tokenVersion: nextTokenVersion,
+            refreshTokenHash: hash
+          },
+        },
+        { new: true },
+      );
+
+      if (!updatePassword) {
+        return res.status(404).json({ error: "Пользователь не найден." });
+      }
 
       const isProd = process.env.NODE_ENV === "production";
 
       res.cookie("access_token", accessToken, {
         httpOnly: true,
         path: "/",
-        // secure: true,
-        // sameSite: "none",
         secure: isProd,
         sameSite: isProd ? ("none" as const) : ("lax" as const),
         maxAge: parseMaxAge("15m"),
@@ -354,34 +371,15 @@ class AuthController {
       res.cookie("refresh_token", refreshToken, {
         httpOnly: true,
         path: "/",
-        // secure: true,
-        // sameSite: "none",
         secure: isProd,
         sameSite: isProd ? ("none" as const) : ("lax" as const),
         maxAge: parseMaxAge("10d"),
       });
 
-      const hashedPassword = await bcrypt.hash(new_password, 10);
-
-      const updatePassword = await UsersModel.findByIdAndUpdate(
-        { _id: userInfo._id },
-        {
-          $set: {
-            password: hashedPassword,
-            tokenVersion: userInfo.tokenVersion,
-          },
-        },
-        { new: true },
-      );
-
-      if (!updatePassword) {
-        return res.status(401).json({ error: "Пользователь не найден." });
-      }
-
       return res.status(200).json({ success: "Пароль успешно изменён!" });
     } catch (err: any) {
       console.error("Ошибка:", err);
-      return res.status(500).json({ error: err.message });
+      return res.status(500).json({ error: "Внутренняя ошибка сервера." });
     }
   };
 

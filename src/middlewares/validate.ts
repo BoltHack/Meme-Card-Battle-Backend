@@ -1,8 +1,6 @@
 import { Request, Response, NextFunction } from "express";
 
 import Joi from "joi";
-import bcrypt from "bcrypt";
-import UsersModel from "../models/UsersModel";
 
 class Validate {
   static ValidateRegister = async (
@@ -11,59 +9,58 @@ class Validate {
     next: NextFunction,
   ) => {
     try {
-      let Schema = Joi.object({
+      const Schema = Joi.object({
         name: Joi.string()
+          .trim()
           .min(3)
           .max(20)
-          .required()
           .pattern(/^[A-Za-z0-9]+$/)
-          .message("Никнейм содержит запрещённые символы."),
-        email: Joi.string()
-          .min(5)
-          .max(50)
           .required()
+          .messages({
+            "string.empty": "Пожалуйста, укажите ваш никнейм.",
+            "string.min": "Никнейм должен содержать минимум 3 символа.",
+            "string.max": "Никнейм не должен превышать 20 символов.",
+            "string.pattern.base":
+              "Никнейм может содержать только латинские буквы и цифры.",
+          }),
+        email: Joi.string()
+          .trim()
+          .lowercase()
+          .min(5)
+          .max(100)
           .email()
-          .pattern(/^[A-Za-z@0-9.]+$/)
-          .message("Адрес электронной почты содержит запрещённые символы.")
-          .email(),
-        password: Joi.string().min(6).max(50).required(),
-        confirmPassword: Joi.string().valid(Joi.ref("password")).required(),
-      }).messages({
-        "any.required": "Пожалуйста, заполните все поля ввода.",
-        "string.empty": "Пожалуйста, укажите ваше имя.",
-        "string.email":
-          "Пожалуйста, введите корректный адрес электронной почты.",
-        "any.only": "Пароли не совпадают.",
-        "string.min": "Пароль должен содержать как минимум 6 символов.",
-        "string.pattern.base": "Поле содержит запрещенные символы.",
-      });
+          .required()
+          .messages({
+            "string.empty": "Пожалуйста, укажите адрес электронной почты.",
+            "string.email":
+              "Пожалуйста, введите корректный адрес электронной почты.",
+            "string.max": "Адрес электронной почты слишком длинный.",
+          }),
+        password: Joi.string().min(6).max(72).required().messages({
+          "string.empty": "Пожалуйста, введите пароль.",
+          "string.min": "Пароль должен содержать как минимум 6 символов.",
+          "string.max": "Пароль не должен превышать 72 символа.",
+        }),
+        confirmPassword: Joi.string()
+          .valid(Joi.ref("password"))
+          .required()
+          .messages({
+            "any.required": "Пожалуйста, подтвердите пароль.",
+            "string.empty": "Пожалуйста, подтвердите пароль.",
+            "any.only": "Пароли не совпадают.",
+          }),
+      })
+        .messages({
+          "any.required": "Пожалуйста, заполните все поля ввода.",
+        })
+        .options({ stripUnknown: true });
 
-      let { error } = Schema.validate(req.body);
-      console.log("validation error", error);
+      let { error, value } = Schema.validate(req.body);
       if (error) {
-        // return res.status(400).json({ error: error.message });
         return res.status(400).json({ error: error.details[0].message });
-      }
+      }      
 
-      const { email, name } = req.body;
-      const normalizedEmail = email.toLowerCase();
-      const normalizedName = name.toLowerCase();
-
-      const [existingUser, existingUsername] = await Promise.all([
-        UsersModel.findOne({ email: normalizedEmail }),
-        UsersModel.findOne({ requestName: normalizedName }),
-      ]);
-
-      if (existingUser) {
-        const errorMsg = "Этот адрес электронной почты уже зарегистрирован.";
-        return res.status(400).json({ error: errorMsg });
-      }
-
-      if (existingUsername) {
-        const errorMsg = "Никнейм уже занят.";
-        return res.status(400).json({ error: errorMsg });
-      }
-
+      req.body = value;
       next();
     } catch (error: any) {
       console.log("validate error:", error);
@@ -79,46 +76,35 @@ class Validate {
     try {
       const Schema = Joi.object({
         email: Joi.string()
-          .min(5)
-          .max(50)
+          .trim()
+          .lowercase()
+          .max(100)
+          .email()
           .required()
-          .pattern(/^[A-Za-z@0-9.]+$/)
-          .message("Адрес электронной почты содержит запрещённые символы.")
-          .email(),
-        password: Joi.string().min(6).max(50).required(),
-      }).messages({
-        "any.required": "Пожалуйста, заполните все поля ввода.",
-      });
-      const { error } = Schema.validate(req.body);
+          .messages({
+            "string.email": "Некорректный формат электронной почты.",
+            "string.empty": "Пожалуйста, заполните все поля ввода.",
+            "any.required": "Пожалуйста, заполните все поля ввода.",
+          }),
+        password: Joi.string().min(1).max(128).required().messages({
+          "string.empty": "Пожалуйста, заполните все поля ввода.",
+          "any.required": "Пожалуйста, заполните все поля ввода.",
+        }),
+      }).options({ stripUnknown: true });
+
+      const { error, value } = Schema.validate(req.body);
+
       if (error) {
         return res.status(400).json({ error: error.message });
       }
 
-      const { email, password } = req.body;
-
-      const existingUser = (await UsersModel.findOne({ email })) as any;
-
-      if (!existingUser) {
-        const errorMsg = "Адрес электронной почты не найден.";
-        return res.status(400).json({ error: errorMsg });
-      }
-
-      const passwordMatch = await bcrypt.compare(
-        password,
-        existingUser.password,
-      );
-      if (!passwordMatch) {
-        const errorMsg = "Неверный адрес или пароль.";
-        return res.status(401).json({ error: errorMsg });
-      }
-
+      req.body = value;
       next();
     } catch (error: any) {
       console.error("validate error:", error);
       return res.status(500).json({ error: error.message });
     }
   };
-
 }
 
 export default Validate;
