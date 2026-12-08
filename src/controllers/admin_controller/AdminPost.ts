@@ -188,6 +188,107 @@ class AdminController_Post {
     }
   };
 
+  static EditCardPost = async (
+    req: CustomRequest,
+    res: Response,
+    next: NextFunction,
+  ) => {
+    try {
+      const { card_id } = req.params;
+      const user = req.user;
+
+      if (!user || user.role !== "Admin") {
+        return res.status(403).json({ error: "Доступ запрещен" });
+      }
+
+      const {
+        card_name,
+        card_avatar,
+        card_description,
+        card_damage,
+        card_protection,
+        lvl_number,
+        lvl_name,
+        power_slot,
+      } = req.body;
+
+      const card_info = await CardsModel.findById(card_id);
+
+      if (!card_info) {
+        return res.status(404).json({ error: "Данные не найдены." });
+      }
+
+      const cardIdString = card_id.toString();
+
+      let imagePath = "";
+
+      if (req.files && req.files.card_avatar) {
+        const imageFile = Array.isArray(req.files.card_avatar)
+          ? req.files.card_avatar[0]
+          : req.files.card_avatar;
+
+        const fileExt = path.extname(imageFile.name);
+
+        if (!ALLOWED_EXTENSIONS.includes(fileExt)) {
+          return res.status(400).json({
+            error: "Недопустимый формат файла. Разрешены только изображения.",
+          });
+        }
+
+        if (imageFile.size > MAX_FILE_SIZE) {
+          return res
+            .status(400)
+            .json({ error: "Размер файла не должен превышать 5 МБ." });
+        }
+
+        const safeFileName = `${cardIdString}-${crypto.randomUUID()}${fileExt}`;
+
+        imagePath = `uploads/CardCovers/${cardIdString}/${safeFileName}`;
+
+        const uploadDir = path.join(
+          process.cwd(),
+          "public",
+          "uploads",
+          "CardCovers",
+          cardIdString,
+        );
+        const savePath = path.join(uploadDir, safeFileName);
+
+        if (!fs.existsSync(uploadDir)) {
+          fs.mkdirSync(uploadDir, { recursive: true });
+        }
+
+        await imageFile.mv(savePath);
+      }
+
+      card_info.card_name = card_name;
+      card_info.card_description = card_description;
+      card_info.card_stats.card_damage = card_damage;
+      card_info.card_stats.card_protection = card_protection;
+      card_info.card_lvl_info.lvl_number = lvl_number;
+      card_info.card_lvl_info.lvl_name = lvl_name;
+      card_info.power_slot = power_slot;
+
+      if (imagePath && req.files?.card_avatar?.size > 819) {
+        card_info.card_avatar = imagePath;
+      }
+      if (card_avatar && card_avatar === "true") {
+        card_info.card_avatar = "";
+      }
+
+      await card_info.save();
+
+      return res.status(200).json({
+        success: "Карта успешно изменена.",
+      });
+    } catch (err) {
+      console.error("Ошибка в EditCardPost:", err);
+      const errorMessage =
+        err instanceof Error ? err.message : "Неизвестная ошибка";
+      return res.status(500).json({ error: errorMessage });
+    }
+  };
+
   static RemoveCardPost = async (
     req: CustomRequest,
     res: Response,

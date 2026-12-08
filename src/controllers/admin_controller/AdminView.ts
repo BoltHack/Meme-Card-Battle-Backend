@@ -101,7 +101,7 @@ class AdminController_View {
       const { blog_id } = req.params;
 
       if (!mongoose.Types.ObjectId.isValid(blog_id)) {
-        return res.status(404).json({ error: errorMsg });
+        return res.status(404).json({ error: "Страница не найдена." });
       }
 
       const blogRead = await BlogsModel.findById(blog_id);
@@ -189,6 +189,45 @@ class AdminController_View {
       const renderData = {
         card: cardsData,
       };
+      return PageRender_v2("auth", renderData)(req, res, next);
+    } catch (err) {
+      console.error("Ошибка:", err);
+      return res.status(500).json({ error: "Внутренняя ошибка сервера" });
+    }
+  };
+
+  static EditCardView = async (
+    req: CustomRequest,
+    res: Response,
+    next: NextFunction,
+  ) => {
+    try {
+      const { card_id } = req.params;
+
+      if (!mongoose.Types.ObjectId.isValid(card_id)) {
+        return res.status(404).json({ error: "Страница не найдена." });
+      }
+
+      const card_info = await CardsModel.findById(card_id);
+
+      if (!card_info) {
+        return res.status(404).json({ error: "Страница не найдена." });
+      }
+
+      const renderData = {
+        card_name: card_info.card_name,
+        card_avatar: card_info.card_avatar,
+        card_description: card_info.card_description,
+        card_damage: card_info.card_stats.card_damage,
+        card_protection: card_info.card_stats.card_protection,
+        lvl_number: card_info.card_lvl_info.lvl_number,
+        lvl_name: card_info.card_lvl_info.lvl_name,
+        power_slot: card_info.power_slot,
+      };
+
+      // return res.status(200).json({
+      //   blog: blogData,
+      // });
       return PageRender_v2("auth", renderData)(req, res, next);
     } catch (err) {
       console.error("Ошибка:", err);

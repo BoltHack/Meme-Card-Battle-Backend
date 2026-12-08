@@ -40,6 +40,12 @@ admin.get(
   verifyPermissions("Admin"),
   PageRender("auth"),
 );
+admin.get(
+  "/card/:card_id/edit",
+  authenticateJWT,
+  verifyPermissions("Admin"),
+  AdminController_View.EditCardView,
+);
 
 admin.get(
   "/article/:article_type/:visibility/list",
@@ -155,6 +161,12 @@ admin.post(
   authenticateJWT,
   verifyPermissions("Admin"),
   AdminController_Post.CreateCardPost,
+);
+admin.post(
+  "/card/:card_id/edit",
+  authenticateJWT,
+  verifyPermissions("Admin"),
+  AdminController_Post.EditCardPost,
 );
 admin.post(
   "/card/:card_id/delete",
