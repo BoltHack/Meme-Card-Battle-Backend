@@ -15,6 +15,9 @@ auth.post('/loginUser', Validate.ValidateLogin, AuthController.loginUser);
 
 auth.post('/change-password', authenticateJWT, AuthController.ChangePassword);
 
+auth.post("/email-search", AuthController.EmailSearch);
+auth.post("/account-recovery", AuthController.AccountRecovery);
+
 auth.post('/logout', authenticateJWT, AuthController.logout);
 auth.post("/logout-all-accounts", authenticateJWT, AuthController.logoutAllAccounts);
 
