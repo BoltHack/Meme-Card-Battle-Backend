@@ -15,12 +15,21 @@ admin.get(
   verifyPermissions("Admin"),
   PageRender("auth"),
 );
+
 admin.get(
   "/team",
   authenticateJWT,
   verifyPermissions("Admin"),
   AdminController_View.TeamView,
 );
+
+admin.get(
+  "/user/list",
+  authenticateJWT,
+  verifyPermissions("Admin"),
+  AdminController_View.UserList,
+);
+
 admin.get(
   "/settings",
   authenticateJWT,
@@ -98,7 +107,7 @@ admin.get(
   PageRender("auth"),
 );
 admin.get(
-  "/links/list",
+  "/links/list/:links_type",
   authenticateJWT,
   verifyPermissions("Admin"),
   AdminController_View.LinksListView,

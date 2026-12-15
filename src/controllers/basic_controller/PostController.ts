@@ -5,7 +5,7 @@ import fs from "fs";
 
 import UsersModel from "../../models/UsersModel";
 import CardsModel from "../../models/CardsModel";
-import App_CasesConfigModel from "../../models/admin/App_CasesConfigModel";
+import CasesModel from "../../models/CasesModel";
 
 interface UserData {
   id: string;
@@ -201,26 +201,28 @@ class PostController {
     try {
       const { case_id } = req.params;
 
-      const errorMsg = "Страница не найдена.";
-
       if (!mongoose.Types.ObjectId.isValid(case_id)) {
-        return res.status(404).json({ error: errorMsg });
+        return res.status(404).json({ error: "Страница не найдена." });
       }
 
-      const case_info = await App_CasesConfigModel.findById("cases_config_app");
+      const case_info = await CasesModel.findById(case_id);
 
-      const caseIndex = case_info.cases.findIndex(
-        (c) => c._id.toString() === case_id.toString(),
-      );
+      if (!case_info) {
+        return res.status(404).json({ error: "Страница не найдена." });
+      }
 
-      const case_data = case_info.cases[caseIndex];
+      // const caseIndex = case_info.cases.findIndex(
+      //   (c) => c._id.toString() === case_id.toString(),
+      // );
 
-      const cardIds = case_data.content.map((c) => c._id.toString());
+      // const case_data = case_info.cases[caseIndex];
+
+      const cardIds = case_info.content.map((c) => c._id.toString());
 
       const case_cards = await CardsModel.find({ _id: { $in: cardIds } });
 
       const formattedCardsArray = case_cards.flatMap((card) => {
-        const isRandom = case_data.content.find(
+        const isRandom = case_info.content.find(
           (c) => c._id.toString() === card._id.toString(),
         );
         const chance = isRandom.chance;
@@ -263,23 +265,23 @@ class PostController {
 
       const user = req.user as any;
 
-      const case_info = await App_CasesConfigModel.getSettings();
+      const case_info = await CasesModel.findById(case_id);
 
-      if (!case_info || !case_info.cases) {
+      if (!case_info || !case_info.content) {
         return res
           .status(500)
           .json({ error: "Конфигурация кейсов не найдена" });
       }
 
-      const case_data = case_info.cases.find(
-        (cs) => cs._id.toString() === case_id.toString(),
-      );
+      // const case_data = case_info.content.find(
+      //   (cs) => cs._id.toString() === case_id.toString(),
+      // );
 
-      if (!case_data) {
-        return res.status(404).json({ error: "Кейс не найден" });
-      }
+      // if (!case_data) {
+      //   return res.status(404).json({ error: "Кейс не найден" });
+      // }
 
-      const case_final_price = Number(case_data.price) * Number(case_quantity);
+      const case_final_price = Number(case_info.price) * Number(case_quantity);
 
       const case_final_quantity = Number(case_quantity);
 
@@ -329,7 +331,7 @@ class PostController {
         success: "Кейс успешно куплен!",
         coins: user_info.coins,
         shopData: {
-          product: case_data.name,
+          product: case_info.name,
           quantity: case_final_quantity,
         },
       });
@@ -360,17 +362,21 @@ class PostController {
         return res.status(404).json({ error: "Пользователь не найден." });
       }
 
-      const case_info = await App_CasesConfigModel.getSettings();
+      const case_info = await CasesModel.findById(case_id);
 
-      const caseIndex = case_info.cases.findIndex(
-        (cs) => cs._id.toString() === case_id.toString(),
-      );
+      if (!case_info) {
+        return res.status(404).json({ error: "Кейс не найден" });
+      }
+
+      // const caseIndex = case_info.cases.findIndex(
+      //   (cs) => cs._id.toString() === case_id.toString(),
+      // );
 
       const userKeys = user_info.keys.findIndex(
         (c) => c._id.toString() === case_id.toString(),
       );
 
-      const case_data = case_info.cases[caseIndex];
+      // const case_data = case_info.cases[caseIndex];
 
       const user_keys_count = user_info.keys[userKeys];
 
@@ -393,7 +399,7 @@ class PostController {
       //   (ct) => ct._id.toString() === case_data._id.toString(),
       // );
 
-      const case_map = case_data.content.map((c) => {
+      const case_map = case_info.content.map((c) => {
         return {
           id: c._id.toString(),
           chance: c.chance,

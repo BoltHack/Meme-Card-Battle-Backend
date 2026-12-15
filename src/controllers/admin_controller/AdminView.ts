@@ -12,7 +12,8 @@ import HelpsModel from "../../models/HelpsModel";
 import DocumentsModel from "../../models/DocumentsModel";
 
 import App_GlobalConfigModel from "../../models/admin/App_GlobalConfigModel";
-import App_CasesConfigModel from "../../models/admin/App_CasesConfigModel";
+import CasesModel from "../../models/CasesModel";
+import { resourceLimits } from "worker_threads";
 
 interface UserData {
   id: string;
@@ -33,40 +34,20 @@ class AdminController_View {
   ) => {
     try {
       const { article_type, visibility } = req.params;
-      const pageQuery = parseInt(req.query.page as string, 7);
+      const pageQuery = parseInt(req.query.page as string, 10);
       const page = isNaN(pageQuery) || pageQuery < 1 ? 1 : pageQuery;
 
       const limit = 7;
       const skip = (page - 1) * limit;
 
-      // const [allBlogs, totalBlogs] = await Promise.all([
-      //   BlogsModel.find(
-      //     article_type === "blog"
-      //       ? { category: { $ne: "news" } }
-      //       : { category: { $eq: "news" } },
-      //   )
-      //     .sort({ date: -1 })
-      //     .skip(skip)
-      //     .limit(limit),
-      //   BlogsModel.countDocuments(
-      //     article_type === "blog"
-      //       ? { category: { $ne: "news" } }
-      //       : { category: { $eq: "news" } },
-      //   ),
-      // ]);
-      const [allBlogs, totalBlogs] = await Promise.all([
-        BlogsModel.find({
-          category: article_type === "blog" ? { $ne: "news" } : "news",
-          isVisibility: visibility,
-        })
-          .sort({ date: -1 })
-          .skip(skip)
-          .limit(limit),
+      const filter = {
+        category: article_type === "blog" ? { $ne: "news" } : "news",
+        isVisibility: visibility,
+      };
 
-        BlogsModel.countDocuments({
-          category: article_type === "blog" ? { $ne: "news" } : "news",
-          isVisibility: visibility,
-        }),
+      const [allBlogs, totalBlogs] = await Promise.all([
+        BlogsModel.find(filter).sort({ date: -1 }).skip(skip).limit(limit),
+        BlogsModel.countDocuments(filter),
       ]);
 
       const blogsData = allBlogs.map((blog) => ({
@@ -118,10 +99,6 @@ class AdminController_View {
         date: blogRead.date,
         content: blogRead.content,
       };
-
-      // return res.status(200).json({
-      //   blog: blogData,
-      // });
       return PageRender_v2("auth", blogData)(req, res, next);
     } catch (err) {
       console.error("Ошибка:", err);
@@ -135,20 +112,78 @@ class AdminController_View {
     next: NextFunction,
   ) => {
     try {
-      const allStaff = await UsersModel.find({ role: { $in: ["Admin"] } });
+      const pageQuery = parseInt(req.query.page as string, 10);
+      const page = isNaN(pageQuery) || pageQuery < 1 ? 1 : pageQuery;
 
-      const renderData = allStaff.map((staff) => ({
-        id: staff.id,
-        name: staff.name,
-        image: staff.image,
-        role: staff.role,
+      const limit = 9;
+      const skip = (page - 1) * limit;
+
+      const filter = { role: { $in: ["Admin"] } };
+
+      const [staff, totalstaff] = await Promise.all([
+        UsersModel.find(filter)
+          .sort({ createdAt: -1 })
+          .skip(skip)
+          .limit(limit)
+          .lean(),
+        UsersModel.countDocuments(filter),
+      ]);
+
+      const staffList = staff.map((stf) => ({
+        id: stf._id.toString(),
+        name: stf.name,
+        image: stf.image,
+        role: stf.role,
       }));
 
-      // const renderData = {
-      //     staffData: staffData
-      // }
+      const renderData = {
+        staffList,
+        currentPage: page,
+        totalPages: Math.max(1, Math.ceil(totalstaff / limit)),
+      };
 
-      // return res.status(200).json({ success: "123"});
+      return PageRender_v2("auth", renderData)(req, res, next);
+    } catch (err) {
+      console.error("Ошибка:", err);
+      return res.status(500).json({ error: "Внутренняя ошибка сервера" });
+    }
+  };
+
+  static UserList = async (
+    req: CustomRequest,
+    res: Response,
+    next: NextFunction,
+  ) => {
+    try {
+      const pageQuery = parseInt(req.query.page as string, 10);
+      const page = isNaN(pageQuery) || pageQuery < 1 ? 1 : pageQuery;
+
+      const limit = 9;
+      const skip = (page - 1) * limit;
+
+      const filter = { role: { $nin: ["Admin"] } };
+
+      const [users, totalUsers] = await Promise.all([
+        UsersModel.find(filter)
+          .sort({ createdAt: -1 })
+          .skip(skip)
+          .limit(limit)
+          .lean(),
+        UsersModel.countDocuments(filter),
+      ]);
+
+      const userList = users.map((user) => ({
+        id: user._id.toString(),
+        name: user.name,
+        image: user.image,
+        role: user.role,
+      }));
+
+      const renderData = {
+        userList,
+        currentPage: page,
+        totalPages: Math.max(1, Math.ceil(totalUsers / limit)),
+      };
 
       return PageRender_v2("auth", renderData)(req, res, next);
     } catch (err) {
@@ -225,9 +260,6 @@ class AdminController_View {
         power_slot: card_info.power_slot,
       };
 
-      // return res.status(200).json({
-      //   blog: blogData,
-      // });
       return PageRender_v2("auth", renderData)(req, res, next);
     } catch (err) {
       console.error("Ошибка:", err);
@@ -260,9 +292,22 @@ class AdminController_View {
     next: NextFunction,
   ) => {
     try {
-      const config = await App_CasesConfigModel.getSettings();
+      const pageQuery = parseInt(req.query.page as string, 10);
+      const page = isNaN(pageQuery) || pageQuery < 1 ? 1 : pageQuery;
 
-      const renderData = config;
+      const limit = 10;
+      const skip = (page - 1) * limit;
+
+      const [cases, totalCases] = await Promise.all([
+        CasesModel.find({}).sort({ date: -1 }).skip(skip).limit(limit).lean(),
+        CasesModel.countDocuments({}),
+      ]);
+
+      const renderData = {
+        cases,
+        currentPage: page,
+        totalPages: Math.max(1, Math.ceil(totalCases / limit)),
+      };
 
       return PageRender_v2("auth", renderData)(req, res, next);
     } catch (err) {
@@ -281,31 +326,24 @@ class AdminController_View {
     try {
       const { case_id } = req.params;
 
-      const errorMsg = "Страница не найдена.";
-
       if (!mongoose.Types.ObjectId.isValid(case_id)) {
-        return res.status(404).json({ error: errorMsg });
+        return res.status(404).json({ error: "Кейс не найден." });
       }
 
-      const case_info = await App_CasesConfigModel.findById("cases_config_app");
+      const case_info = await CasesModel.findById(case_id);
 
-      // const caseIndex = case_info.cases.findIndex(c => c._id.toString() === case_id.toString());
-      const caseIndex = case_info.cases.findIndex(
-        (c) => c._id.toString() === case_id.toString(),
-      );
-
-      // console.log("caseIndex", caseIndex);
-
-      const case_data = case_info.cases[caseIndex];
+      if (!case_info) {
+        return res.status(404).json({ error: "Кейс не найден." });
+      }
 
       const renderData = {
-        name: case_data.name,
-        description: case_data.description,
-        icon: case_data.icon,
-        rarity: case_data.rarity,
-        quantity: case_data.quantity,
-        price: case_data.price,
-        priority: case_data.priority,
+        name: case_info.name,
+        description: case_info.description,
+        icon: case_info.icon,
+        rarity: case_info.rarity,
+        quantity: case_info.quantity,
+        price: case_info.price,
+        priority: case_info.priority,
       };
 
       return PageRender_v2("auth", renderData)(req, res, next);
@@ -323,26 +361,22 @@ class AdminController_View {
     try {
       const { case_id } = req.params;
 
-      const errorMsg = "Страница не найдена.";
-
       if (!mongoose.Types.ObjectId.isValid(case_id)) {
-        return res.status(404).json({ error: errorMsg });
+        return res.status(404).json({ error: "Кейс не найден." });
       }
 
-      const case_info = await App_CasesConfigModel.findById("cases_config_app");
+      const case_info = await CasesModel.findById(case_id);
 
-      const caseIndex = case_info.cases.findIndex(
-        (c) => c._id.toString() === case_id.toString(),
-      );
+      if (!case_info) {
+        return res.status(404).json({ error: "Кейс не найден." });
+      }
 
-      const case_data = case_info.cases[caseIndex];
-
-      const cardIds = case_data.content.map((c) => c._id.toString());
+      const cardIds = case_info.content.map((c) => c._id.toString());
 
       const case_cards = await CardsModel.find({ _id: { $in: cardIds } });
 
       const formattedCardsArray = case_cards.flatMap((card) => {
-        const isRandom = case_data.content.find(
+        const isRandom = case_info.content.find(
           (c) => c._id.toString() === card._id.toString(),
         );
         const chance = isRandom.chance;
@@ -362,7 +396,7 @@ class AdminController_View {
       });
 
       const renderData = {
-        case_name: case_data.name,
+        case_name: case_info.name,
         cards: formattedCardsArray,
       };
       return PageRender_v2("auth", renderData)(req, res, next);
@@ -378,18 +412,41 @@ class AdminController_View {
     next: NextFunction,
   ) => {
     try {
+      const { links_type } = req.params;
+      const pageQuery = parseInt(req.query.page as string, 10);
+      const page = isNaN(pageQuery) || pageQuery < 1 ? 1 : pageQuery;
+
+      const limit = 4;
+      const skip = (page - 1) * limit;
+
       const config = await App_GlobalConfigModel.getSettings();
 
-      const renderData = config.links.map((links: any) => {
-        return {
+      const allLinks = config?.links || [];
+
+      const main_mode = links_type === "main" ? true : false;
+
+      const filteredLinks = allLinks.filter(
+        (links: any) => links.main_priority === main_mode,
+      );
+
+      const totalLinks = filteredLinks.length;
+
+      const linkList = filteredLinks
+        .slice(skip, skip + limit)
+        .map((links: any) => ({
           id: links._id.toString(),
           name: links.name,
           link: links.link,
           icon: links.icon,
           priority: String(links.priority),
           main_priority: Boolean(links.main_priority),
-        };
-      });
+        }));
+
+      const renderData = {
+        linkList,
+        currentPage: page,
+        totalPages: Math.max(1, Math.ceil(totalLinks / limit)),
+      };
 
       return PageRender_v2("auth", renderData)(req, res, next);
     } catch (err) {
@@ -441,9 +498,18 @@ class AdminController_View {
     next: NextFunction,
   ) => {
     try {
-      const config = await HelpsModel.find({});
+      const pageQuery = parseInt(req.query.page as string, 10);
+      const page = isNaN(pageQuery) || pageQuery < 1 ? 1 : pageQuery;
 
-      const renderData = config.map((item: any) => {
+      const limit = 4;
+      const skip = (page - 1) * limit;
+
+      const [config, totalConfig] = await Promise.all([
+        HelpsModel.find({}).sort({ date: -1 }).skip(skip).limit(limit).lean(),
+        HelpsModel.countDocuments({}),
+      ]);
+
+      const helpList = config.map((item: any) => {
         return {
           id: item._id.toString(),
           title: item.title,
@@ -451,6 +517,12 @@ class AdminController_View {
           isVisibility: item.isVisibility,
         };
       });
+
+      const renderData = {
+        helpList,
+        currentPage: page,
+        totalPages: Math.max(1, Math.ceil(totalConfig / limit)),
+      };
 
       return PageRender_v2("auth", renderData)(req, res, next);
     } catch (err) {
@@ -498,9 +570,22 @@ class AdminController_View {
     next: NextFunction,
   ) => {
     try {
-      const config = await DocumentsModel.find({});
+      const pageQuery = parseInt(req.query.page as string, 10);
+      const page = isNaN(pageQuery) || pageQuery < 1 ? 1 : pageQuery;
 
-      const renderData = config.map((item: any) => {
+      const limit = 4;
+      const skip = (page - 1) * limit;
+
+      const [documents, totalDocuments] = await Promise.all([
+        DocumentsModel.find({})
+          .sort({ date: -1 })
+          .skip(skip)
+          .limit(limit)
+          .lean(),
+        DocumentsModel.countDocuments({}),
+      ]);
+
+      const documentList = documents.map((item: any) => {
         return {
           id: item._id.toString(),
           path_name: item.path_name,
@@ -509,6 +594,12 @@ class AdminController_View {
           isVisibility: item.isVisibility,
         };
       });
+
+      const renderData = {
+        documentList,
+        currentPage: page,
+        totalPages: Math.max(1, Math.ceil(totalDocuments / limit)),
+      };
 
       return PageRender_v2("auth", renderData)(req, res, next);
     } catch (err) {

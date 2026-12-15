@@ -9,7 +9,7 @@ import UsersModel from "../../models/UsersModel";
 import BlogsModel from "../../models/BlogsModel";
 import HelpsModel from "../../models/HelpsModel";
 import mongoose, { Types } from "mongoose";
-import App_CasesConfigModel from "../../models/admin/App_CasesConfigModel";
+import CasesModel from "../../models/CasesModel";
 import App_GlobalConfigModel from "../../models/admin/App_GlobalConfigModel";
 import DocumentsModel from "../../models/DocumentsModel";
 
@@ -405,15 +405,15 @@ class ViewController {
       const user = req.user as any;
 
       const user_info = await UsersModel.findById(user.id);
-      const case_info = await App_CasesConfigModel.getSettings();
+      const case_info = await CasesModel.find({});
 
-      const cases = case_info.cases;
+      // const cases = case_info.cases;
 
       const keys = new Map(
         user_info?.keys.map((k) => [k._id?.toString(), k.count]),
       );
 
-      const caseData = cases.flatMap((cs) => {
+      const caseData = case_info.flatMap((cs) => {
         if (!cs.content || cs.content.length === 0) return [];
 
         const caseIdsStr = cs._id.toString();
@@ -452,11 +452,9 @@ class ViewController {
     next: NextFunction,
   ) => {
     try {
-      const shop_info = await App_CasesConfigModel.getSettings();
+      const shop_info = await CasesModel.find({});
 
-      const cases = shop_info.cases;
-
-      const caseData = cases.flatMap((cs) => {
+      const caseData = shop_info.flatMap((cs) => {
         if (!cs.content || cs.content.length === 0) return [];
 
         return [

@@ -41,7 +41,7 @@ import HelpsModel from "../../models/HelpsModel";
 import DocumentsModel from "../../models/DocumentsModel";
 
 import AppModel from "../../models/admin/App_GlobalConfigModel";
-import App_CaseConfigModel from "../../models/admin/App_CasesConfigModel";
+import CasesModel from "../../models/CasesModel";
 import App_GlobalConfigModel from "../../models/admin/App_GlobalConfigModel";
 
 function cleanTextRegex(dirtyInput: string) {
@@ -91,7 +91,6 @@ interface BasicData {
 interface CustomRequest extends Request {
   user?: UserData;
   basicData: BasicData;
-  // files?: fileUpload.FileArray | null;
 }
 class AdminController_Post {
   static CreateCardPost = async (
@@ -619,9 +618,6 @@ class AdminController_Post {
         await imageFile.mv(savePath);
       }
 
-      // blog_info.covers.push({ path: imagePath });
-      // blog_info.save();
-
       return res
         .status(200)
         .json({ success: "Изображение сохранено!", cover: imagePath });
@@ -647,26 +643,20 @@ class AdminController_Post {
         return res.status(403).json({ error: "Доступ запрещен" });
       }
 
-      await App_CaseConfigModel.findByIdAndUpdate(
-        "cases_config_app",
-        {
-          $push: {
-            cases: {
-              name: name,
-              description: description,
-              icon: icon,
-              rarity: rarity,
-              quantity: quantity,
-              price: price,
-              priority: priority,
-              content: [],
-            },
-          },
-        },
-        { upsert: true, new: true },
-      );
+      const newCase = await CasesModel.create({
+        name: name,
+        description: description,
+        icon: icon,
+        rarity: rarity,
+        quantity: quantity,
+        price: price,
+        priority: priority,
+        content: [],
+      });
 
-      return res.status(200).json({ success: `Новый кейс успешно создан!` });
+      return res
+        .status(200)
+        .json({ success: `Новый кейс успешно создан!`, case: newCase });
     } catch (err) {
       console.error("Ошибка в CreateCasePost:", err);
       const errorMessage =
@@ -688,11 +678,7 @@ class AdminController_Post {
         return res.status(403).json({ error: "Доступ запрещен" });
       }
 
-      await App_CaseConfigModel.findOneAndUpdate(
-        { _id: "cases_config_app" },
-        { $pull: { cases: { _id: case_id } } },
-        { new: true },
-      );
+      await CasesModel.findOneAndDelete({ _id: case_id });
 
       return res.status(200).json({ success: `Кейс успешно удалён!` });
     } catch (err) {
@@ -717,20 +703,17 @@ class AdminController_Post {
       const user = req.user;
       if (!user || user?.role !== "Admin") return;
 
-      const updatedCase = await App_CaseConfigModel.findOneAndUpdate(
-        {
-          _id: "cases_config_app",
-          "cases._id": case_id,
-        },
+      const updatedCase = await CasesModel.findOneAndUpdate(
+        { _id: case_id },
         {
           $set: {
-            "cases.$.name": name,
-            "cases.$.description": description,
-            "cases.$.icon": icon,
-            "cases.$.rarity": rarity,
-            "cases.$.quantity": quantity,
-            "cases.$.price": price,
-            "cases.$.priority": priority,
+            name: name,
+            description: description,
+            icon: icon,
+            rarity: rarity,
+            quantity: quantity,
+            price: price,
+            priority: priority,
           },
         },
         { new: true },
@@ -775,20 +758,19 @@ class AdminController_Post {
       let updatedCase;
 
       if (action_type === "delete") {
-        updatedCase = await App_CaseConfigModel.findOneAndUpdate(
+        updatedCase = await CasesModel.findOneAndUpdate(
           {
-            _id: "cases_config_app",
+            _id: case_id,
           },
           {
             $pull: {
-              "cases.$[caseElem].content": {
+              content: {
                 _id: card_id,
               },
             },
           },
           {
             new: true,
-            arrayFilters: [{ "caseElem._id": case_id }],
           },
         );
 
@@ -811,19 +793,14 @@ class AdminController_Post {
         return res.status(404).json({ error: "Кейс не найден." });
       }
 
-      updatedCase = await App_CaseConfigModel.findOneAndUpdate(
+      updatedCase = await CasesModel.findOneAndUpdate(
         {
-          _id: "cases_config_app",
-          cases: {
-            $elemMatch: {
-              _id: case_id,
-              "content._id": { $ne: card_id },
-            },
-          },
+          _id: case_id,
+          "content._id": { $ne: card_id },
         },
         {
           $push: {
-            "cases.$[caseElem].content": {
+            content: {
               _id: card_id,
               chance: card_chance,
             },
@@ -831,7 +808,6 @@ class AdminController_Post {
         },
         {
           new: true,
-          arrayFilters: [{ "caseElem._id": case_id }],
         },
       );
 
@@ -879,8 +855,6 @@ class AdminController_Post {
 
       const link_id = new mongoose.Types.ObjectId();
       const directionName = link_id.toString();
-
-      // const fileName = `icon_${crypto.randomUUID()}.svg`;
 
       const safeFileName = `icon_${crypto.randomUUID()}.svg`;
 
@@ -1135,11 +1109,6 @@ class AdminController_Post {
       const updatedHelp = await HelpsModel.findOneAndUpdate(
         {
           _id: help_id,
-          // "link.path": {
-          //   $elemMatch: {
-          //     "link.path": { $ne: link_path },
-          //   },
-          // },
         },
         {
           $set: {
