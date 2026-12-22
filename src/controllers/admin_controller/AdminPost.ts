@@ -332,64 +332,6 @@ class AdminController_Post {
     }
   };
 
-  static GetRandomCardPost = async (
-    req: CustomRequest,
-    res: Response,
-    next: NextFunction,
-  ) => {
-    try {
-      const user = req.user;
-
-      if (!user || user.role !== "Admin") {
-        return res.status(403).json({ error: "Доступ запрещен" });
-      }
-
-      const user_info = await UsersModel.findById(user.id);
-      if (!user_info) return res.status(404).json({ error: "Игрок не найден" });
-
-      const random_cards = await CardsModel.aggregate([
-        { $sample: { size: 1 } },
-      ]);
-
-      if (!random_cards && random_cards.length === 0) {
-        return res.status(404).json({ error: "Карта не найдена" });
-      }
-
-      const card = random_cards[0];
-
-      const updatedUser = await UsersModel.findOneAndUpdate(
-        {
-          _id: user.id,
-          "myCards.card_id": card._id,
-        },
-        {
-          $inc: { "myCards.$.quantity": 1 },
-        },
-        {
-          new: true,
-        },
-      );
-
-      if (!updatedUser) {
-        await UsersModel.updateOne(
-          { _id: user.id },
-          {
-            $push: {
-              myCards: { card_id: card._id, quantity: 1 },
-            },
-          },
-        );
-      }
-
-      return res.status(200).json({ success: "Карта успешно выдана!" });
-    } catch (err) {
-      console.error("Ошибка в GetRandomCardPost:", err);
-      const errorMessage =
-        err instanceof Error ? err.message : "Неизвестная ошибка";
-      return res.status(500).json({ error: errorMessage });
-    }
-  };
-
   static BlogRedactionPost = (blog_redaction_type: "create" | "edit") => {
     return async (req: CustomRequest, res: Response, next: NextFunction) => {
       try {
@@ -1287,6 +1229,52 @@ class AdminController_Post {
       return res.status(200).json({ success: "Данные успешно удалены!" });
     } catch (err) {
       console.error("Ошибка в DeleteHelpPost:", err);
+      const errorMessage =
+        err instanceof Error ? err.message : "Неизвестная ошибка";
+      return res.status(500).json({ error: errorMessage });
+    }
+  };
+
+  static UserActionsChangePost = async (
+    req: CustomRequest,
+    res: Response,
+    next: NextFunction,
+  ) => {
+    try {
+      const { user_id, action_type } = req.params;
+      const { action_count } = req.body;
+
+      const user = req.user;
+      if (!user || user.role !== "Admin") {
+        return res.status(403).json({ error: "Доступ запрещен" });
+      }
+
+      let updatedState;
+      const count = Number(action_count);
+
+      if (action_type === "give") {
+        updatedState = await UsersModel.findOneAndUpdate(
+          { _id: user_id },
+          { $inc: { lvlXP: count } },
+          { new: true },
+        );
+      } else if (action_type === "fix") {
+        updatedState = await UsersModel.findOneAndUpdate(
+          { _id: user_id },
+          { $set: { lvlXP: count } },
+          { new: true },
+        );
+      } else {
+        return res.status(404).json({ error: "Неверный тип конфигурации." });
+      }
+
+      if (!updatedState) {
+        return res.status(404).json({ error: "Конфигурация не найдена." });
+      }
+
+      return res.status(200).json({ success: "Данные успешно изменены!" });
+    } catch (err) {
+      console.error("Ошибка в UserActionsChangePost:", err);
       const errorMessage =
         err instanceof Error ? err.message : "Неизвестная ошибка";
       return res.status(500).json({ error: errorMessage });

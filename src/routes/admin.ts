@@ -300,10 +300,10 @@ admin.post(
 );
 
 admin.post(
-  "/get-random-card",
+  "/user/:user_id/action/:action_type",
   verifyPermissions("Admin"),
   authenticateJWT,
-  AdminController_Post.GetRandomCardPost,
+  AdminController_Post.UserActionsChangePost,
 );
 
 export default admin;
